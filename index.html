@@ -63,6 +63,7 @@ a{text-underline-offset:.2em}
 
 #stage{height:100dvh;display:flex;flex-direction:column;padding:1rem var(--gap)}
 #stage>header{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.2rem}
+#clip{font-variant-numeric:tabular-nums}
 #name{flex:1;min-width:9rem}
 #name h2{font:600 1.25rem/1.25 var(--big);outline:0}
 #name p{color:var(--rest)}
@@ -318,7 +319,17 @@ async function findClip(s, run) {
     if (plays) { $('#clip').hidden = false; if (store.clip) audio.play().catch(() => {}); return; }
   }
 }
-audio.onplay = audio.onpause = () => $('#clip').textContent = audio.paused ? 'Play clip' : 'Pause clip';
+const clipLabel = () => $('#clip').textContent = audio.paused ? 'Play clip' : `Pause clip ${audio.playbackRate.toFixed(1)}×`;
+audio.onplay = audio.onpause = clipLabel;
+// The clip keeps pace with your fingers: normal at your usual speed, up to 1.4 times when you're faster, down to 0.7 when you slow or stop.
+setInterval(() => {
+  if (audio.paused) return;
+  const b = S?.beats || [], usual = S && (store.usual || speed(S.good + right()));
+  const now = b.length > 9 ? (b.length - .5) / 5 / ((performance.now() - b[0]) / 60000) : usual;
+  const want = usual ? Math.min(1.4, Math.max(.7, now / usual)) : 1;
+  audio.playbackRate += (want - audio.playbackRate) * .2; // ease in, so it never jumps
+  clipLabel();
+}, 250);
 $('#clip').onclick = () => { store.clip = audio.paused; save(); audio.paused ? audio.play().catch(() => {}) : audio.pause(); $('#type').focus(); };
 
 // A big sentence in place of the lyrics: loading, errors and results.
@@ -332,7 +343,7 @@ function note(title, a = '', b = '', ...buttons) {
 
 // ---------- typing ----------
 function start(song) {
-  S = { song, lines: song.lines, i: -1, v: '', good: 0, keys: 0, hits: 0, ms: 0, last: 0, miss: {} };
+  S = { song, lines: song.lines, i: -1, v: '', good: 0, keys: 0, hits: 0, ms: 0, last: 0, miss: {}, beats: [] };
   $('#lines').replaceChildren($('#caret'), ...S.lines.map(l => Object.assign(document.createElement('p'), { textContent: l })));
   $('#note').hidden = true; $('#view').hidden = $('#stats').hidden = false;
   nextLine();
@@ -389,7 +400,7 @@ $('#type').oninput = () => {
     S.last = now;
     for (let k = S.v.length; k < Math.min(v.length, text.length); k++) {
       S.keys++;
-      if (v[k] === text[k]) S.hits++; else S.miss[text[k]] = (S.miss[text[k]] || 0) + 1;
+      if (v[k] === text[k]) { S.hits++; S.beats = [...S.beats.slice(-14), now]; } else S.miss[text[k]] = (S.miss[text[k]] || 0) + 1;
     }
   }
   S.v = v;
@@ -405,7 +416,11 @@ function finish() {
   if (!S.keys) return goHome();
   const { song, good, miss } = S, wpm = speed(good), old = store.best[song.key], done = Math.min(S.i, S.lines.length), secs = Math.round(S.ms / 1000);
   const enough = good >= 50; // a few lucky words shouldn't set a record
-  if (enough && wpm > (old || 0)) { store.best[song.key] = wpm; save(); }
+  if (enough) {
+    store.usual = Math.round(store.usual ? store.usual * .7 + wpm * .3 : wpm);
+    if (wpm > (old || 0)) store.best[song.key] = wpm;
+    save();
+  }
   const worst = Object.entries(miss).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([c, n]) => `${keyName(c)} (${n})`).join(', ');
   const time = secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${secs % 60} s`;
   note(`${wpm} words a minute, ${accuracy()}% right.`,
