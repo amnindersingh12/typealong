@@ -63,7 +63,18 @@ a{text-underline-offset:.2em}
 
 #stage{height:100dvh;display:flex;flex-direction:column;padding:1rem var(--gap)}
 #stage>header{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.2rem}
-#clip{font-variant-numeric:tabular-nums}
+#clip{font-variant-numeric:tabular-nums;min-width:9.6rem}
+#stage{position:relative}
+#video{position:absolute;right:var(--gap);bottom:5.6rem;width:20rem;height:12.5rem;z-index:2;background:#000;border-radius:.5rem;overflow:hidden}
+#video iframe{display:block;width:100%;height:100%;border:0}
+dialog{width:min(31rem,calc(100vw - 2rem));background:var(--raise);color:var(--chalk);border:1px solid var(--rule);border-radius:.6rem;padding:1.4rem}
+dialog::backdrop{background:oklch(.15 .05 var(--h)/.75)}
+dialog h2{font:500 1.5rem/1.25 var(--big)}
+dialog label{display:block;margin-top:1.2rem;font-weight:600}
+dialog small{display:block;font-weight:400;font-size:.95rem}
+dialog input{display:block;width:100%;min-height:2.75rem;margin-top:.4rem;padding:.55rem .7rem;background:var(--field);border:1px solid var(--rule);border-radius:.4rem}
+dialog form>div{display:flex;gap:.7rem;margin-top:1.4rem}
+#moremsg{margin-top:1rem}
 #name{flex:1;min-width:9rem}
 #name h2{font:600 1.25rem/1.25 var(--big);outline:0}
 #name p{color:var(--rest)}
@@ -93,9 +104,9 @@ a{text-underline-offset:.2em}
 #note p{margin-top:1rem;font-size:1.15rem;max-width:38rem}
 #note div{display:flex;flex-wrap:wrap;gap:.7rem;margin-top:2rem}
 
-@media(max-width:60rem){#list{columns:1}}
-@media(max-width:34rem){.who{grid-template-columns:1fr;padding:.7rem 0}.who h3{padding:0 0 .1rem}.song{margin-left:-.7rem;width:calc(100% + 1.4rem)}#full span{display:none}#stage>header,#stage>footer{column-gap:.9rem}#stage>footer strong{font-size:1.25rem}}
-@media(max-width:34rem) and (max-height:36rem){#stage{padding-block:.6rem}#name{display:none}#full{margin-left:auto}#view{--top:2.2rem}}
+@media(max-width:60rem){#list{columns:1}#video{position:static;flex:none;width:100%;height:200px;margin-top:.6rem}}
+@media(max-width:34rem){.who{grid-template-columns:1fr;padding:.7rem 0}.who h3{padding:0 0 .1rem}.song{margin-left:-.7rem;width:calc(100% + 1.4rem)}#stage>header,#stage>footer{column-gap:.9rem}#stage>footer strong{font-size:1.25rem}}
+@media(max-width:34rem) and (max-height:36rem){#stage{padding-block:.6rem}#name{display:none}#get{margin-left:auto}#view{--top:2.2rem}}
 @media(prefers-reduced-motion:reduce){*,html{transition:none!important}}
 </style>
 </head>
@@ -109,7 +120,7 @@ a{text-underline-offset:.2em}
   </div>
   <div id="msg" role="status"></div>
   <div id="list"></div>
-  <footer>Song search by Deezer. Lyrics from <a href="https://lrclib.net">LRCLIB</a>. Weekly chart from <a href="https://listenbrainz.org">ListenBrainz</a>. Audio clips from Apple Music and Deezer.</footer>
+  <footer>Song search by Apple Music and Deezer. Lyrics from <a href="https://lrclib.net">LRCLIB</a>. Weekly chart from <a href="https://listenbrainz.org">ListenBrainz</a>. Full songs play on <a href="https://www.youtube.com/t/terms">YouTube</a>, found with TheAudioDB.</footer>
 </main>
 
 <main id="stage" hidden>
@@ -117,8 +128,10 @@ a{text-underline-offset:.2em}
     <button class="btn" id="back">Songs</button>
     <div id="name"><h2></h2><p></p></div>
     <button class="btn" id="clip" hidden>Play clip</button>
-    <a id="full" target="_blank" rel="noopener">Full song<span> on YouTube</span></a>
+    <button class="btn" id="now" hidden>This line starts now</button>
+    <button class="btn" id="get" hidden>Get full song</button>
   </header>
+  <div id="video" hidden><div id="tube"></div></div>
   <div id="view">
     <div id="lines"><i id="caret"></i></div>
     <input id="type" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="next">
@@ -127,6 +140,15 @@ a{text-underline-offset:.2em}
   <footer id="stats"><div id="prog"><i></i></div><span><strong id="wpm">0</strong> wpm</span><span><strong id="acc">100</strong>% right</span><span id="pos"></span><button class="btn" id="end">Finish</button></footer>
 </main>
 
+<dialog id="more"><form>
+  <h2>Play the full song</h2>
+  <label>YouTube link for this song <small><a id="full" target="_blank" rel="noopener">Find it on YouTube</a>, then copy its link here. It’s remembered on this device.</small><input id="link" inputmode="url" autocomplete="off" placeholder="https://youtu.be/"></label>
+  <label>Or a music file you have <small>It stays on your device.</small><input id="file" type="file" accept="audio/*"></label>
+  <label>Or a free YouTube key <small>Finds the full song for every title by itself. <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Get one from Google</a>.</small><input id="ykey" autocomplete="off" spellcheck="false" placeholder="AIza"></label>
+  <p id="moremsg" role="status"></p>
+  <div><button class="btn main">Play</button><button class="btn" type="button" id="shut">Close</button></div>
+</form></dialog>
+
 <script>
 const $ = s => document.querySelector(s);
 const LRC = 'https://lrclib.net/api', audio = new Audio();
@@ -134,7 +156,7 @@ audio.loop = true;
 let chart = [], found = null, S = null, asked = 0;
 
 // Saved between visits. Private windows can refuse storage, so failure is fine.
-const store = { best: {}, none: {}, sort: 'artist', clip: true };
+const store = { best: {}, none: {}, video: {}, shift: {}, ytKey: '', sort: 'artist', clip: true };
 try { Object.assign(store, JSON.parse(localStorage.typealong || '{}')); } catch {}
 const save = () => { try { localStorage.typealong = JSON.stringify(store); } catch {} };
 
@@ -167,6 +189,7 @@ function toLines(text) {
   return ok.length >= 4 && ok.length >= all.length / 2 ? ok.flatMap(l => l.match(/\S.{0,78}(?=\s|$)/g) || []) : null;
 }
 
+const core = s => s.title.replace(/\s*[([].*$/, '') || s.title;
 const hue = s => { let n = 7; for (const c of s) n = (n * 31 + c.charCodeAt()) % 3600; return n / 10; };
 
 // ---------- network ----------
@@ -249,16 +272,32 @@ function named(text) {
   const want = words(text), has = (t, w) => words(t).some(x => x.startsWith(w));
   return s => want.some(w => has(s.title, w)) && want.every(w => has(s.title, w) || has(s.artist, w));
 }
+// How alike two names are, from 0 to 1, so "blindng lights" still finds Blinding Lights.
+const alike = (a, b) => {
+  const two = t => new Set([...t].slice(1).map((c, i) => t[i] + c)), A = two(a), B = two(b);
+  return 2 * [...A].filter(x => B.has(x)).length / (A.size + B.size || 1);
+};
+const COPY = /karaoke|tribute|originally performed|made famous|backing track|instrumental|in the style of|lullaby|sped up|slowed|nightcore|8d audio|ringtone/i;
+const within = (job, ms) => Promise.race([job.catch(() => []), new Promise(ok => setTimeout(ok, ms, []))]);
+const country = /Kolkata|Calcutta/.test(Intl.DateTimeFormat().resolvedOptions().timeZone) ? 'IN' : navigator.language.split('-')[1] || 'US';
 const searched = new Map();
 async function lookUp(text) {
   if (!searched.has(text)) {
-    // Deezer is quick and lists the well-known version first. LRCLIB's title search is the backup.
-    const { data = [] } = await jsonp('https://api.deezer.com/search?limit=50&q=' + encodeURIComponent(text)).catch(() => ({}));
-    let songs = unique(data.map(r => { const s = makeSong(r.artist.name, r.title); return s && { ...s, preview: r.preview }; })).filter(named(text));
-    if (!songs.length) songs = unique((await getJSON(`${LRC}/search?track_name=${encodeURIComponent(text)}`))
-      .map(r => { const lines = toLines(r.plainLyrics), s = lines && makeSong(r.artistName, r.trackName); return s && { ...s, lines }; }));
-    const near = s => { const [a, t] = s.key.split('/'), q = squash(text); return q.startsWith(t) && a.startsWith(q.slice(t.length)) ? 0 : t.startsWith(q) ? 1 : 2; };
-    searched.set(text, songs.sort((a, b) => near(a) - near(b))); // exact name (with or without its artist) first, then most popular
+    // Apple lists what your country plays most and Deezer forgives typos. LRCLIB's title search is the backup.
+    const song = (artist, title, preview) => { const s = (!COPY.test(artist + title) || COPY.test(text)) && makeSong(artist, title); return s && { ...s, preview }; };
+    const [apple, deezer] = await Promise.all([
+      within(getJSON('https://itunes.apple.com/search?' + new URLSearchParams({ term: text, country, media: 'music', entity: 'song', attribute: 'songTerm', limit: 40 })).then(d => d.results.map(r => song(r.artistName, r.trackName, r.previewUrl))), 1500),
+      within(jsonp('https://api.deezer.com/search?limit=50&q=' + encodeURIComponent(text)).then(d => d.data.map(r => song(r.artist.name, r.title, r.preview))), 6000),
+    ]);
+    const q = squash(text), fits = named(text);
+    const near = s => { // exact name first (with or without its artist), then longer names, then likely typos
+      const [a, t] = s.key.split('/');
+      if (fits(s)) return q.startsWith(t) && a.startsWith(q.slice(t.length)) ? 0 : t.startsWith(q) ? 1 : 2;
+      return Math.max(alike(q, t), alike(q, t + a)) >= .7 ? 3 : 9;
+    };
+    let songs = unique([...apple, ...deezer]).map(s => [near(s), s]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    if (!songs.length) songs = unique((await getJSON(`${LRC}/search?track_name=${encodeURIComponent(text)}`)).map(r => toLines(r.plainLyrics) && makeSong(r.artistName, r.trackName)));
+    searched.set(text, songs);
   }
   return searched.get(text).filter(s => !SKIP.has(s.key) && !store.none[s.key]);
 }
@@ -291,26 +330,53 @@ $('#home').onkeydown = e => {
 };
 
 // ---------- song ----------
+// Also keeps every timed version of the song, to match against whichever recording ends up playing.
 async function fetchLines(s) {
-  const q = new URLSearchParams({ artist_name: s.credit, track_name: s.full });
-  const first = await getJSON(`${LRC}/get?${q}`).catch(e => { if (e.status !== 404) throw e; });
-  const lines = toLines(first?.plainLyrics);
-  if (lines) return lines;
-  const rows = await getJSON(`${LRC}/search?${new URLSearchParams({ artist_name: s.artist, track_name: s.title.replace(/\s*[([].*$/, '') || s.title })}`);
-  return rows.map(r => toLines(r.plainLyrics)).find(Boolean);
+  const [one, many] = await Promise.allSettled([
+    getJSON(`${LRC}/get?${new URLSearchParams({ artist_name: s.credit, track_name: s.full })}`),
+    getJSON(`${LRC}/search?${new URLSearchParams({ artist_name: s.artist, track_name: core(s) })}`),
+  ]);
+  if (!one.value && many.reason) throw many.reason;
+  const rows = [one.value, ...(many.value || [])].filter(Boolean);
+  s.timed = rows.filter(r => r.syncedLyrics).map(r => ({ secs: r.duration, rows: parseTimes(r.syncedLyrics), lines: toLines(r.plainLyrics) }));
+  return s.timed.find(v => v.lines && align(v.lines, v.rows))?.lines || rows.map(r => toLines(r.plainLyrics)).find(Boolean);
+}
+const parseTimes = text => [...text.matchAll(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)$/gm)].map(([, m, s, t]) => ({ at: m * 60 + +s, text: squash(plain(t)) }));
+
+// When each typing line is sung: find the same words, in order, in a timed version. Null if too few match.
+function align(lines, rows) {
+  const out = []; let r = 0;
+  for (const l of lines) {
+    const t = squash(l), next = rows.slice(r, r + 8), long = x => x.text.length > 3 && t.length > 3;
+    let k = next.findIndex(x => x.text === t);
+    if (k < 0) k = next.findIndex(x => long(x) && (x.text.includes(t) || t.includes(x.text)));
+    if (k < 0) { out.push(null); continue; }
+    const x = rows[r += k], span = Math.min((rows[r + 1]?.at ?? x.at + 6) - x.at, 2 + x.text.length * .3);
+    const from = Math.max(0, x.text.indexOf(t)) / x.text.length, to = Math.min(1, from + t.length / x.text.length); // long lines are typed in pieces
+    out.push({ at: x.at + from * span, end: x.at + to * span });
+    if (to > .95) r++;
+  }
+  if (out.filter(Boolean).length < lines.length * .6) return null;
+  out.forEach((x, i) => { // lines without a match share the gap between their neighbours
+    if (x) return;
+    let j = i; while (j < out.length && !out[j]) j++;
+    const a = out[i - 1]?.end ?? Math.max(0, out[j].at - 3 * (j - i)), b = out[j]?.at ?? a + 3 * (j - i);
+    out[i] = { at: a, end: a + (b - a) / (j - i) };
+  });
+  return out;
 }
 
 async function openSong(s) {
   const run = ++asked;
-  audio.pause();
+  stopSound();
   S = null;
   document.documentElement.style.setProperty('--h', hue(s.artist));
   document.title = `${s.title}, ${s.artist} | Typealong`;
-  $('#home').hidden = true; $('#stage').hidden = false; $('#clip').hidden = true;
+  $('#home').hidden = true; $('#stage').hidden = false; $('#clip').hidden = $('#get').hidden = $('#now').hidden = true;
   $('#name h2').textContent = s.title; $('#name p').textContent = s.artist;
   $('#full').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${s.artist} ${s.title}`);
   note('Finding the lyrics…');
-  try { s.lines ||= await fetchLines(s); }
+  try { if (!s.timed) s.lines = await fetchLines(s); }
   catch (e) { if (run === asked) note('The lyrics didn’t load.', advice(e), '', ['Try again', () => openSong(s)], ['Pick another song', goHome]); return; }
   if (run !== asked) return;
   if (!s.lines) { // don't offer a dead end twice
@@ -319,7 +385,8 @@ async function openSong(s) {
     return note('No English-letter lyrics for this song.', 'The library either doesn’t have it yet or only has it in another script.', '', ['Pick another song', goHome]);
   }
   start(s);
-  findClip(s, run);
+  const ids = await videoIds(s);
+  if (run === asked) playTube(ids, s, run);
 }
 
 async function findClip(s, run) {
@@ -330,27 +397,147 @@ async function findClip(s, run) {
     async () => (await getJSON('https://itunes.apple.com/search?' + term)).results.find(r => r.previewUrl && fits(r.artistName, r.trackName))?.previewUrl,
     async () => (await jsonp('https://api.deezer.com/search?limit=10&q=' + encodeURIComponent(`${s.artist} ${s.title}`))).data.find(r => r.preview && fits(r.artist.name, r.title))?.preview,
   ];
+  $('#get').hidden = false;
   for (const source of sources) {
     const url = await source().catch(() => null);
     if (run !== asked) return;
     if (!url) continue;
     const plays = await new Promise(ok => { audio.onloadedmetadata = () => ok(true); audio.onerror = () => ok(false); audio.src = url; });
     if (run !== asked) return;
-    if (plays) { $('#clip').hidden = false; if (store.clip) audio.play().catch(() => {}); return; }
+    if (plays) { audio.loop = true; deck = tape(false); $('#clip').hidden = $('#get').hidden = false; return; }
   }
 }
-const clipLabel = () => $('#clip').textContent = audio.paused ? 'Play clip' : `Pause clip ${audio.playbackRate.toFixed(1)}×`;
-audio.onplay = audio.onpause = clipLabel;
-// The clip keeps pace with your fingers: normal at your usual speed, up to 1.4 times when you're faster, down to 0.7 when you slow or stop.
+
+// ---------- sound ----------
+// What is playing: the full song on YouTube, your own file, or a 30-second clip. All answer to the same calls.
+let deck = null, yt, ytLoad, onTube = () => {};
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const tape = full => ({ full, time: () => audio.currentTime, length: () => audio.duration || 0, playing: () => !audio.paused, play: () => audio.play().catch(() => {}),
+  pause: () => audio.pause(), seek: t => audio.currentTime = t, pace: () => audio.playbackRate, rate: r => audio.playbackRate += (r - audio.playbackRate) * .2 });
+const tube = { full: true, time: () => yt.getCurrentTime(), length: () => yt.getDuration(), playing: () => yt.getPlayerState() === 1, play: () => yt.playVideo(),
+  pause: () => yt.pauseVideo(), seek: t => yt.seekTo(t, true), pace: () => yt.getPlaybackRate(),
+  rate: r => { if (Math.abs(r - yt.getPlaybackRate()) > .16) yt.setPlaybackRate(clamp(Math.round(r * 4) / 4, .75, 1.5)); } };
+function stopSound() { deck?.pause(); deck = null; audio.pause(); $('#video').hidden = true; }
+
+const ytId = u => /(?:v=|youtu\.be\/|embed\/|shorts\/|live\/)([\w-]{11})/.exec(u || '')?.[1];
+const YTAPI = 'https://www.googleapis.com/youtube/v3/';
+async function videoIds(s) {
+  if (store.video[s.key]) return [store.video[s.key]];
+  if (store.ytKey) try {
+    const key = store.ytKey, hits = await getJSON(YTAPI + 'search?' + new URLSearchParams({ part: 'id', q: `${s.artist} ${core(s)}`, type: 'video', videoEmbeddable: 'true', videoSyndicated: 'true', videoCategoryId: 10, maxResults: 10, key }));
+    const ids = hits.items.map(i => i.id.videoId), info = await getJSON(YTAPI + 'videos?' + new URLSearchParams({ part: 'contentDetails', id: ids.join(), key }));
+    const secs = {}; for (const v of info.items) { const [, h, m, x] = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(v.contentDetails.duration); secs[v.id] = (h || 0) * 3600 + (m || 0) * 60 + +(x || 0); }
+    const synced = id => s.timed.some(t => Math.abs(t.secs - secs[id]) <= 3) ? 0 : 1; // recordings we have timings for come first
+    if (ids.length) return ids.sort((a, b) => synced(a) - synced(b)).slice(0, 4);
+  } catch {}
+  const known = await within(getJSON('https://www.theaudiodb.com/api/v1/json/123/searchtrack.php?' + new URLSearchParams({ s: s.artist, t: core(s) })).then(j => ytId(j.track?.[0]?.strMusicVid)), 3000);
+  return typeof known === 'string' ? [known] : [];
+}
+
+async function playTube(ids, s, run) {
+  if (ids.length) try {
+    ytLoad ||= new Promise((ok, no) => {
+      window.onYouTubeIframeAPIReady = () => { const p = new YT.Player('tube', { playerVars: { playsinline: 1, rel: 0, origin: location.origin }, events: { onReady: () => ok(p), onError: () => onTube('error'), onStateChange: e => onTube(e.data) } }); };
+      document.head.append(Object.assign(document.createElement('script'), { src: 'https://www.youtube.com/iframe_api', onerror: no }));
+      setTimeout(no, 8000);
+    });
+    yt = await ytLoad;
+  } catch { ytLoad = null; ids = []; }
+  if (run !== asked) return;
+  let id;
+  const next = () => {
+    if (!(id = ids.shift())) { delete store.video[s.key]; deck = null; $('#video').hidden = true; return findClip(s, run); }
+    audio.pause();
+    deck = tube; $('#video').hidden = !S; $('#clip').hidden = false; $('#get').hidden = true;
+    yt.loadVideoById(id);
+    const mine = id; // stuck loading: move on
+    setTimeout(() => { if (run === asked && deck === tube && id === mine && yt.getPlayerState() === 3 && !yt.getDuration()) next(); }, 15000);
+  };
+  onTube = state => {
+    if (run !== asked) return;
+    if (state === 'error') return next();
+    if (state === 1 && S && !S.checked) { S.checked = true; store.video[s.key] = id; save(); timing(); }
+    // Pressing pause or play on the video itself counts as pressing our button.
+    if (state === 1) store.clip = true;
+    if (state === 2 && S && !S.held && performance.now() > (deck?.busy || 0)) store.clip = false;
+    label();
+  };
+  next();
+}
+
+function playFile(file) {
+  const run = asked;
+  deck?.pause(); deck = null; $('#video').hidden = true;
+  audio.onloadedmetadata = () => { if (run !== asked) return; audio.loop = false; deck = tape(true); $('#clip').hidden = false; $('#get').hidden = true; timing(); };
+  audio.onerror = () => { if (run === asked) { $('#more').showModal(); $('#moremsg').textContent = 'That file can’t be played here. Try an MP3 or M4A.'; } };
+  audio.src = URL.createObjectURL(file);
+}
+
+// Pick the timed lyrics whose length matches this recording. If none does, one tap on "This line starts now" sets the difference.
+function timing() {
+  if (!S || !deck?.full) return;
+  S.times = S.loose = null;
+  const len = deck.length(), off = v => Math.abs(v.secs - len), all = [...S.song.timed].sort((a, b) => off(a) - off(b)), same = all.filter(v => off(v) <= 3);
+  const hit = same.find(v => align(S.lines, v.rows));
+  if (hit) S.times = align(S.lines, hit.rows);
+  else {
+    // Punjabi and Hindi songs are spelled many ways in English letters. Before typing starts, use the spelling that belongs to this recording.
+    const own = !S.keys && same.find(v => v.lines && align(v.lines, v.rows));
+    if (own) { S.song.lines = own.lines; return start(S.song); }
+    const near = all.find(v => align(S.lines, v.rows));
+    if (near) { S.loose = align(S.lines, near.rows); if (S.song.key in store.shift) shift(store.shift[S.song.key]); }
+  }
+  $('#now').hidden = !!S.times || !S.loose;
+}
+const shift = by => S.times = S.loose.map(x => ({ at: x.at + by, end: x.end + by }));
+$('#now').onclick = () => { shift(store.shift[S.song.key] = deck.time() - S.loose[S.i].at); save(); $('#now').hidden = true; $('#type').focus(); };
+
+const label = () => {
+  const what = deck?.full ? 'song' : 'clip';
+  $('#clip').textContent = !store.clip || !deck ? `Play ${what}` : S?.held ? 'Waiting for you' : `Pause ${what} ${deck.pace().toFixed(1)}×`;
+};
+$('#clip').onclick = () => { store.clip = !store.clip; save(); if (!store.clip) deck?.pause(); label(); $('#type').focus(); };
+
 setInterval(() => {
-  if (audio.paused) return;
-  const b = S?.beats || [], usual = S && (store.usual || speed(S.good + right()));
-  const now = b.length > 9 ? (b.length - .5) / 5 / ((performance.now() - b[0]) / 60000) : usual;
-  const want = usual ? Math.min(1.4, Math.max(.7, now / usual)) : 1;
-  audio.playbackRate += (want - audio.playbackRate) * .2; // ease in, so it never jumps
-  clipLabel();
-}, 250);
-$('#clip').onclick = () => { store.clip = audio.paused; save(); audio.paused ? audio.play().catch(() => {}) : audio.pause(); $('#type').focus(); };
+  if (!deck || !S || !store.clip) return;
+  const now = performance.now(), b = S.beats, usual = (store.usual || speed(S.good + right())) / 12; // letters a second
+  const recent = b.length > 9 ? (b.length - .5) / ((now - b[0]) / 1000) : usual;
+  let want = usual ? clamp(recent / usual, .7, 1.4) : 1; // no timings: faster and slower with you, normal at your usual speed
+  if (S.times) { // timings: sing the line being typed, get to its end as you do, and wait there
+    if (now < deck.busy) return;
+    const line = S.times[S.i], t = deck.time();
+    if (t < line.at - 4 || t > line.end + 4) { deck.seek(Math.max(0, line.at - .5)); deck.busy = now + 1500; S.held = false; } // skips intros and long breaks
+    else if (t > line.end - .15) { if (!S.held) { S.held = true; deck.pause(); label(); } return; }
+    else { S.held = false; want = t < line.at ? 1.5 : clamp((line.end - t) * (recent || 4) / Math.max(1, S.lines[S.i].length - S.v.length), .75, 1.5); }
+  }
+  if (!deck.playing() && now > (deck.again || 0)) { deck.again = now + 1000; deck.play(); }
+  deck.rate(want);
+  label();
+}, 200);
+
+const more = $('#more');
+$('#get').onclick = () => { $('#moremsg').textContent = ''; $('#link').value = $('#file').value = ''; $('#ykey').value = store.ytKey; more.showModal(); };
+$('#shut').onclick = () => more.close();
+more.onclose = () => $('#type').focus();
+$('#more form').onsubmit = async e => {
+  e.preventDefault();
+  if (!S) return more.close();
+  const s = S.song, run = asked, tell = t => $('#moremsg').textContent = t, link = $('#link').value.trim(), key = $('#ykey').value.trim(), file = $('#file').files[0];
+  if (file) { more.close(); return playFile(file); }
+  if (link) {
+    const id = ytId(link);
+    if (!id) return tell('That isn’t a link to a YouTube video.');
+    delete store.shift[s.key]; more.close(); return playTube([id], s, run);
+  }
+  if (!key) return tell('Add a link, a file or a key first.');
+  tell('Checking the key…');
+  if (!await getJSON(YTAPI + 'videos?part=id&id=jNQXAC9IVRw&key=' + encodeURIComponent(key)).then(() => true, () => false)) return tell('Google didn’t accept that key. Check that the YouTube Data API v3 is switched on for it.');
+  store.ytKey = key; save();
+  const ids = await videoIds(s);
+  if (run !== asked) return;
+  if (!ids.length) return tell('The key works and is saved. No full video was found for this one, but other songs will play in full.');
+  more.close(); playTube(ids, s, run);
+};
 
 // A big sentence in place of the lyrics: loading, errors and results.
 function note(title, a = '', b = '', ...buttons) {
@@ -366,6 +553,8 @@ function start(song) {
   S = { song, lines: song.lines, i: -1, v: '', good: 0, keys: 0, hits: 0, ms: 0, last: 0, miss: {}, beats: [] };
   $('#lines').replaceChildren($('#caret'), ...S.lines.map(l => Object.assign(document.createElement('p'), { textContent: l })));
   $('#note').hidden = true; $('#view').hidden = $('#stats').hidden = false;
+  $('#video').hidden = deck !== tube;
+  if (deck?.full) { S.checked = true; timing(); }
   nextLine();
   $('#type').focus();
 }
@@ -446,15 +635,15 @@ function finish() {
   note(`${wpm} words a minute, ${accuracy()}% right.`,
     `You finished ${done} of ${S.lines.length} lines in ${time} of typing.` + (!old || !enough ? '' : wpm > old ? ` That beats your best here, ${old}.` : ` Your best here is ${old}.`),
     worst ? `Keys you missed most: ${worst}.` : 'No missed keys.',
-    ['Type it again', () => { start(song); if (store.clip && !$('#clip').hidden) audio.play().catch(() => {}); }], ['Pick another song', goHome]);
-  audio.pause();
+    ['Type it again', () => start(song)], ['Pick another song', goHome]);
   S = null;
+  deck?.pause(); $('#video').hidden = $('#now').hidden = true;
 }
 $('#end').onclick = finish;
 $('#back').onclick = () => goHome();
 
 document.addEventListener('keydown', e => {
-  if ($('#stage').hidden) return;
+  if ($('#stage').hidden || more.open) return;
   if (e.key === 'Escape') return finish();
   if (S && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) $('#type').focus();
 });
@@ -466,7 +655,7 @@ function goHome() { if (location.hash.length > 1) location.hash = ''; else route
 function route() {
   const [, artist, title] = location.hash.slice(1).split('/').map(decodeURIComponent);
   if (artist && title) return openSong(picked?.artist === artist && picked.title === title ? picked : makeSong(artist, title) || { artist, title, credit: artist, full: title, key: artist + title });
-  asked++; S = null; audio.pause();
+  asked++; S = null; stopSound();
   document.title = 'Typealong';
   document.documentElement.style.removeProperty('--h');
   $('#stage').hidden = true; $('#home').hidden = false;
