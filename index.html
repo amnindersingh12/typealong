@@ -494,7 +494,7 @@ $('#now').onclick = () => { shift(store.shift[S.song.key] = deck.time() - S.loos
 
 const label = () => {
   const what = deck?.full ? 'song' : 'clip';
-  $('#clip').textContent = !store.clip || !deck ? `Play ${what}` : S?.held ? 'Waiting for you' : `Pause ${what} ${deck.pace().toFixed(1)}×`;
+  $('#clip').textContent = !store.clip || !deck ? `Play ${what}` : S?.held ? 'Waiting for you' : `Pause ${what} ${(deck.pace() || 1).toFixed(1)}×`;
 };
 $('#clip').onclick = () => { store.clip = !store.clip; save(); if (!store.clip) deck?.pause(); label(); $('#type').focus(); };
 
