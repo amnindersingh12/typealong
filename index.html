@@ -102,14 +102,14 @@ a{text-underline-offset:.2em}
 <body>
 <main id="home">
   <header><h1>Typealong</h1><span id="best"></span></header>
-  <form id="find" role="search"><input id="q" type="search" aria-label="Search for a song or artist" placeholder="Type a song or artist" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></form>
+  <form id="find" role="search"><input id="q" type="search" aria-label="Search for a song by name" placeholder="Type a song name" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></form>
   <div class="bar">
     <h2 id="head">Most played this week</h2>
     <div id="sort" role="group" aria-label="Sort by">Sort by <button data-by="artist">Artist</button><button data-by="plays">Plays</button></div>
   </div>
   <div id="msg" role="status"></div>
   <div id="list"></div>
-  <footer>Lyrics from <a href="https://lrclib.net">LRCLIB</a>. Weekly chart from <a href="https://listenbrainz.org">ListenBrainz</a>. Audio clips from Apple Music and Deezer.</footer>
+  <footer>Song search by Deezer. Lyrics from <a href="https://lrclib.net">LRCLIB</a>. Weekly chart from <a href="https://listenbrainz.org">ListenBrainz</a>. Audio clips from Apple Music and Deezer.</footer>
 </main>
 
 <main id="stage" hidden>
@@ -143,7 +143,7 @@ const save = () => { try { localStorage.typealong = JSON.stringify(store); } cat
 const plain = s => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200d\ufeff]/g, '')
   .replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2010-\u2015\u2212]/g, '-')
   .replace(/\s+/g, ' ').trim();
-const typeable = s => /^[\x20-\x7e]+$/.test(s) && /[a-z]/i.test(s);
+const typeable = s => /^[\x20-\x7e]+$/.test(s) && /[a-z0-9]/i.test(s);
 const squash = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // Community titles look like `Artist - Song (Official Video)`. Keep only the song.
@@ -170,9 +170,9 @@ function toLines(text) {
 const hue = s => { let n = 7; for (const c of s) n = (n * 31 + c.charCodeAt()) % 3600; return n / 10; };
 
 // ---------- network ----------
-async function getJSON(url, signal) {
+async function getJSON(url) {
   for (let again = true; ; again = false) {
-    const late = AbortSignal.timeout(12000), r = await fetch(url, { signal: signal ? AbortSignal.any([signal, late]) : late });
+    const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
     if (r.ok) return r.json();
     const busy = r.status === 429 || r.status === 503, secs = +r.headers.get('retry-after') || 3;
     if (!busy || !again || secs > 10) throw Object.assign(new Error(r.status), { status: r.status, busy });
@@ -181,9 +181,11 @@ async function getJSON(url, signal) {
 }
 const advice = e => e.busy ? 'It’s busy right now. Wait half a minute, then try again.' : 'Check your connection, then try again.';
 // Deezer allows web pages in only through a script tag.
+let calls = 0;
 const jsonp = url => new Promise((ok, no) => {
-  const cb = 'cb' + Date.now(), s = document.createElement('script');
+  const cb = 'cb' + ++calls, s = document.createElement('script');
   window[cb] = ok;
+  setTimeout(no, 6000);
   s.onload = s.onerror = e => { s.remove(); delete window[cb]; no(e); };
   s.src = `${url}&output=jsonp&callback=${cb}`;
   document.head.append(s);
@@ -241,27 +243,44 @@ async function loadChart() {
   } catch { if (!found) say('This week’s songs didn’t load. Search still works, or try again.', loadChart); }
 }
 
-let ctl, wait;
-async function search(text) {
-  ctl?.abort();
-  clearTimeout(wait);
-  if (text.length < 2) { found = null; $('#head').textContent = 'Most played this week'; say(''); return chart.length ? drawList() : loadChart(); }
-  ctl = new AbortController();
-  const { signal } = ctl;
-  $('#head').textContent = `Results for “${text}”`;
-  say('Searching…');
-  try {
-    const rows = await getJSON(`${LRC}/search?q=${encodeURIComponent(text)}`, signal);
-    found = unique(rows.map(r => { const lines = toLines(r.plainLyrics), s = lines && makeSong(r.artistName, r.trackName); return s && { ...s, lines }; }));
-    say(found.length ? '' : `No English-letter lyrics found for “${text}”. Check the spelling, or try just the song name.`);
-  } catch (e) {
-    if (e.name === 'AbortError') return;
-    found = [];
-    say('The lyrics library didn’t answer. ' + advice(e), () => search(text));
+const words = t => plain(t).toLowerCase().replace(/'/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+// Search is by song name. An artist only narrows it ("hello adele"); an artist alone finds nothing.
+function named(text) {
+  const want = words(text), has = (t, w) => words(t).some(x => x.startsWith(w));
+  return s => want.some(w => has(s.title, w)) && want.every(w => has(s.title, w) || has(s.artist, w));
+}
+const searched = new Map();
+async function lookUp(text) {
+  if (!searched.has(text)) {
+    // Deezer is quick and lists the well-known version first. LRCLIB's title search is the backup.
+    const { data = [] } = await jsonp('https://api.deezer.com/search?limit=50&q=' + encodeURIComponent(text)).catch(() => ({}));
+    let songs = unique(data.map(r => { const s = makeSong(r.artist.name, r.title); return s && { ...s, preview: r.preview }; })).filter(named(text));
+    if (!songs.length) songs = unique((await getJSON(`${LRC}/search?track_name=${encodeURIComponent(text)}`))
+      .map(r => { const lines = toLines(r.plainLyrics), s = lines && makeSong(r.artistName, r.trackName); return s && { ...s, lines }; }));
+    const near = s => { const [a, t] = s.key.split('/'), q = squash(text); return q.startsWith(t) && a.startsWith(q.slice(t.length)) ? 0 : t.startsWith(q) ? 1 : 2; };
+    searched.set(text, songs.sort((a, b) => near(a) - near(b))); // exact name (with or without its artist) first, then most popular
   }
+  return searched.get(text).filter(s => !SKIP.has(s.key) && !store.none[s.key]);
+}
+
+let wait, latest;
+async function search(text) {
+  clearTimeout(wait);
+  latest = text;
+  if (text.length < 2) { found = null; $('#head').textContent = 'Most played this week'; say(''); return chart.length ? drawList() : loadChart(); }
+  $('#head').textContent = `Results for “${text}”`;
+  $('#list').ariaBusy = 'true';
+  setTimeout(() => { if (text === latest && $('#list').ariaBusy === 'true') say('Searching…'); }, 700);
+  let songs = [], fail;
+  try { songs = await lookUp(text); } catch (e) { fail = e; }
+  if (text !== latest) return; // more was typed since
+  found = songs;
+  $('#list').ariaBusy = 'false';
+  if (fail) say('The song search didn’t answer. ' + advice(fail), () => search(text));
+  else say(found.length ? '' : `No song called “${text}” was found. Check the spelling.`);
   drawList();
 }
-$('#q').oninput = () => { clearTimeout(wait); wait = setTimeout(() => search($('#q').value.trim()), 500); };
+$('#q').oninput = () => { clearTimeout(wait); wait = setTimeout(() => search($('#q').value.trim()), 200); };
 $('#find').onsubmit = e => { e.preventDefault(); search($('#q').value.trim()); };
 $('#sort').onclick = e => { if (e.target.dataset.by) { store.sort = e.target.dataset.by; save(); drawList(); } };
 $('#home').onkeydown = e => {
@@ -277,7 +296,7 @@ async function fetchLines(s) {
   const first = await getJSON(`${LRC}/get?${q}`).catch(e => { if (e.status !== 404) throw e; });
   const lines = toLines(first?.plainLyrics);
   if (lines) return lines;
-  const rows = await getJSON(`${LRC}/search?${new URLSearchParams({ artist_name: s.artist, track_name: s.title })}`);
+  const rows = await getJSON(`${LRC}/search?${new URLSearchParams({ artist_name: s.artist, track_name: s.title.replace(/\s*[([].*$/, '') || s.title })}`);
   return rows.map(r => toLines(r.plainLyrics)).find(Boolean);
 }
 
@@ -296,7 +315,7 @@ async function openSong(s) {
   if (run !== asked) return;
   if (!s.lines) { // don't offer a dead end twice
     store.none[s.key] = 1; save();
-    chart = chart.filter(c => c.key !== s.key);
+    [chart, found] = [chart, found].map(l => l && l.filter(c => c.key !== s.key));
     return note('No English-letter lyrics for this song.', 'The library either doesn’t have it yet or only has it in another script.', '', ['Pick another song', goHome]);
   }
   start(s);
@@ -307,6 +326,7 @@ async function findClip(s, run) {
   const fits = (artist, title) => { const [a, b, t, u] = [artist, s.artist, title, s.title].map(x => squash(plain(x))); return (a.includes(b) || b.includes(a)) && (t.includes(u) || u.includes(t)); };
   const term = new URLSearchParams({ term: `${s.artist} ${s.title}`, media: 'music', entity: 'song', limit: 10 });
   const sources = [
+    async () => s.preview,
     async () => (await getJSON('https://itunes.apple.com/search?' + term)).results.find(r => r.previewUrl && fits(r.artistName, r.trackName))?.previewUrl,
     async () => (await jsonp('https://api.deezer.com/search?limit=10&q=' + encodeURIComponent(`${s.artist} ${s.title}`))).data.find(r => r.preview && fits(r.artist.name, r.title))?.preview,
   ];
