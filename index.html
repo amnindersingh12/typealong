@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Typealong</title>
+<meta name="description" content="Practise typing with the lyrics of songs you like.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234a1218'/%3E%3Crect x='14' y='6' width='4' height='20' fill='%23f3d98b'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Besley:wght@500;600&family=Libre+Franklin:wght@400;600&display=swap">
+<style>
+/* One hue drives the page. Each artist gets their own, like stage lights. */
+:root{
+  --h:14;
+  --field:oklch(.26 .075 var(--h));
+  --raise:oklch(.34 .085 var(--h));
+  --rule:oklch(.43 .075 var(--h));
+  --rest:oklch(.74 .05 var(--h));
+  --chalk:oklch(.96 .012 90);
+  --straw:oklch(.9 .11 88);
+  --big:Besley,Rockwell,Georgia,serif;
+  --ui:"Libre Franklin",system-ui,sans-serif;
+  --gap:clamp(1.1rem,5vw,4.5rem);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--field);color:var(--chalk);font:400 1rem/1.5 var(--ui);transition:background-color .8s;color-scheme:dark;-webkit-text-size-adjust:100%}
+body{margin:0}
+h1,h2,h3,p,ul{margin:0;padding:0}
+button,input,a{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--straw);outline-offset:3px}
+.btn{background:var(--raise);border:1px solid var(--rule);border-radius:.4rem;padding:.55rem .95rem;min-height:2.75rem;font-weight:600;cursor:pointer}
+.btn:hover{border-color:var(--straw)}
+.btn.main{background:var(--straw);border-color:var(--straw);color:var(--field)}
+
+#home{max-width:84rem;margin:auto;padding:1.4rem var(--gap) 3rem}
+#home>header{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
+h1{font:600 1.35rem/1.2 var(--big)}
+#best{color:var(--rest)}
+#q{display:block;width:100%;margin:clamp(2.2rem,9vh,6rem) 0 clamp(2rem,7vh,4rem);padding:.15em 0 .22em;background:none;border:0;border-bottom:2px solid var(--rule);border-radius:0;outline:0;
+  font:500 clamp(1.5rem,7.6vw,5.2rem)/1.15 var(--big);letter-spacing:-.02em;color:var(--straw);caret-color:var(--straw);-webkit-appearance:none;appearance:none}
+#q::placeholder{color:var(--rest);opacity:1}
+#q::-webkit-search-cancel-button{display:none}
+#q:focus{border-color:var(--straw)}
+.bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.6rem 1.5rem;margin-bottom:1rem}
+.bar h2{font:500 1.5rem/1.25 var(--big)}
+#sort{display:flex;align-items:center;gap:.25rem;color:var(--rest)}
+#sort button{background:none;border:0;border-radius:.4rem;padding:.5rem .7rem;min-height:2.75rem;cursor:pointer}
+#sort button[aria-pressed=true]{background:var(--raise);color:var(--chalk);font-weight:600}
+#msg{max-width:38rem;padding:1rem 0;font-size:1.1rem}
+#msg .btn{margin-top:1rem;display:block}
+#list{columns:2;column-gap:clamp(2rem,5vw,5rem)}
+.who{break-inside:avoid;display:grid;grid-template-columns:minmax(0,10rem) minmax(0,1fr);gap:0 1rem;border-top:1px solid var(--rule);padding:.55rem 0}
+.who h3{font:400 1rem/1.35 var(--ui);color:var(--rest);padding:.62rem 0;overflow-wrap:anywhere}
+.who ul{list-style:none}
+.song{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;width:100%;min-height:2.75rem;text-align:left;background:none;border:0;border-radius:.4rem;padding:.5rem .7rem;cursor:pointer;font:500 1.25rem/1.3 var(--big);overflow-wrap:anywhere}
+.song small{font:400 .9rem/1 var(--ui);color:var(--rest);white-space:nowrap}
+.song:hover,.song:focus-visible{background:oklch(.38 .1 var(--a));color:var(--straw)}
+.song:hover small,.song:focus-visible small{color:inherit}
+#home footer{margin-top:3rem;color:var(--rest);font-size:.95rem}
+a{text-underline-offset:.2em}
+
+#stage{height:100dvh;display:flex;flex-direction:column;padding:1rem var(--gap)}
+#stage>header{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.2rem}
+#name{flex:1;min-width:9rem}
+#name h2{font:600 1.25rem/1.25 var(--big);outline:0}
+#name p{color:var(--rest)}
+#view{position:relative;flex:1;min-height:0;overflow:clip;--top:min(20vh,9rem);padding-top:var(--top);
+  -webkit-mask:linear-gradient(transparent,#000 calc(var(--top)*.85),#000 82%,transparent);mask:linear-gradient(transparent,#000 calc(var(--top)*.85),#000 82%,transparent)}
+#lines{position:relative;transition:transform .45s cubic-bezier(.2,.7,.2,1)}
+#lines p{margin-bottom:.5em;font:500 clamp(1.5rem,3.9vw,3.2rem)/1.3 var(--big);letter-spacing:-.01em;color:var(--rest);opacity:.4;transition:opacity .4s}
+#lines p.now{opacity:1}
+#lines p.now+p{opacity:.75}
+#lines span{white-space:nowrap}
+#lines b{font-weight:inherit;transition:color .12s}
+.hit{color:var(--straw)}
+#lines .miss{background:linear-gradient(var(--chalk) 0 0) 0 60%/100% 82% no-repeat;color:var(--field)}
+#caret{position:absolute;left:0;top:0;width:3px;border-radius:2px;background:var(--straw);transition:transform .08s linear}
+#type{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;border:0;cursor:text}
+#view::after{position:absolute;left:0;top:clamp(.2rem,8vh,3.4rem);background:var(--field);padding:.2rem .7rem .2rem 0;font-weight:600}
+#view.idle::after{content:"Start typing"}
+#view:has(#type:not(:focus))::after{content:"Tap or click the lyrics to type"}
+@media(pointer:coarse){#view.idle::after{content:"Tap the lyrics to type"}}
+#stage>footer{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1.6rem;padding-top:.8rem;font-variant-numeric:tabular-nums}
+#stage>footer strong{font:600 1.5rem/1 var(--big)}
+#pos{flex:1;color:var(--rest)}
+#prog{flex-basis:100%;height:3px;background:var(--rule);border-radius:2px;overflow:hidden}
+#prog i{display:block;height:100%;background:var(--straw);transform-origin:left;transform:scaleX(0);transition:transform .3s}
+#note{margin:auto 0;max-width:62rem}
+#note h2{font:500 clamp(1.7rem,5.4vw,4.4rem)/1.12 var(--big);letter-spacing:-.02em;text-wrap:balance;outline:0}
+#note p{margin-top:1rem;font-size:1.15rem;max-width:38rem}
+#note div{display:flex;flex-wrap:wrap;gap:.7rem;margin-top:2rem}
+
+@media(max-width:60rem){#list{columns:1}}
+@media(max-width:34rem){.who{grid-template-columns:1fr;padding:.7rem 0}.who h3{padding:0 0 .1rem}.song{margin-left:-.7rem;width:calc(100% + 1.4rem)}#full span{display:none}#stage>header,#stage>footer{column-gap:.9rem}#stage>footer strong{font-size:1.25rem}}
+@media(max-width:34rem) and (max-height:36rem){#stage{padding-block:.6rem}#name{display:none}#full{margin-left:auto}#view{--top:2.2rem}}
+@media(prefers-reduced-motion:reduce){*,html{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="home">
+  <header><h1>Typealong</h1><span id="best"></span></header>
+  <form id="find" role="search"><input id="q" type="search" aria-label="Search for a song or artist" placeholder="Type a song or artist" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></form>
+  <div class="bar">
+    <h2 id="head">Most played this week</h2>
+    <div id="sort" role="group" aria-label="Sort by">Sort by <button data-by="artist">Artist</button><button data-by="plays">Plays</button></div>
+  </div>
+  <div id="msg" role="status"></div>
+  <div id="list"></div>
+  <footer>Lyrics from <a href="https://lrclib.net">LRCLIB</a>. Weekly chart from <a href="https://listenbrainz.org">ListenBrainz</a>. Audio clips from Apple Music and Deezer.</footer>
+</main>
+
+<main id="stage" hidden>
+  <header>
+    <button class="btn" id="back">Songs</button>
+    <div id="name"><h2></h2><p></p></div>
+    <button class="btn" id="clip" hidden>Play clip</button>
+    <a id="full" target="_blank" rel="noopener">Full song<span> on YouTube</span></a>
+  </header>
+  <div id="view">
+    <div id="lines"><i id="caret"></i></div>
+    <input id="type" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="next">
+  </div>
+  <section id="note" hidden><h2 tabindex="-1"></h2><p></p><p></p><div></div></section>
+  <footer id="stats"><div id="prog"><i></i></div><span><strong id="wpm">0</strong> wpm</span><span><strong id="acc">100</strong>% right</span><span id="pos"></span><button class="btn" id="end">Finish</button></footer>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const LRC = 'https://lrclib.net/api', audio = new Audio();
+audio.loop = true;
+let chart = [], found = null, S = null, asked = 0;
+
+// Saved between visits. Private windows can refuse storage, so failure is fine.
+const store = { best: {}, none: {}, sort: 'artist', clip: true };
+try { Object.assign(store, JSON.parse(localStorage.typealong || '{}')); } catch {}
+const save = () => { try { localStorage.typealong = JSON.stringify(store); } catch {} };
+
+// ---------- text ----------
+// Turn curly quotes, long dashes and accents into keys that exist on a keyboard.
+const plain = s => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200d\ufeff]/g, '')
+  .replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2010-\u2015\u2212]/g, '-')
+  .replace(/\s+/g, ' ').trim();
+const typeable = s => /^[\x20-\x7e]+$/.test(s) && /[a-z]/i.test(s);
+const squash = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// Community titles look like `Artist - Song (Official Video)`. Keep only the song.
+function makeSong(artist, title, who) {
+  const credit = plain(artist), full = plain(title);
+  artist = credit.replace(/\s+[([]?(feat\.?|ft\.?|featuring|with)\s.*$/i, '');
+  title = full.replace(/[\u{1F000}-\u{1FFFF}\u2600-\u27bf\ufe0f]/gu, '').trim();
+  const cut = title.match(/^(.+?)\s*[-:|]\s*(.+)$/);
+  if (cut && squash(cut[1]) === squash(artist)) title = cut[2];
+  title = title.replace(/\s*\|.*$/, '')
+    .replace(/\s*[([:-][^([:-]*\b(official|video|audio|lyrics?|visuali[sz]er|remaster(ed)?|feat\.?|ft\.?)\b.*$/i, '').replace(/^"(.*)"$/, '$1').trim();
+  if (!typeable(artist) || !typeable(title)) return null;
+  const core = squash(title.replace(/\(.*?\)|\[.*?\]| - .*$/g, '')) || squash(title);
+  return { artist, title, credit, full, who: who || squash(artist), key: squash(artist) + '/' + core };
+}
+
+// Lyrics to typing lines. Lines in other scripts are left out; null if most of the song is.
+function toLines(text) {
+  const all = (text || '').split('\n').map(l => plain(l.replace(/\[.*?\]|[♪♫]/g, ''))).filter(l => /\p{L}/u.test(l));
+  const ok = all.filter(typeable);
+  return ok.length >= 4 && ok.length >= all.length / 2 ? ok.flatMap(l => l.match(/\S.{0,78}(?=\s|$)/g) || []) : null;
+}
+
+const hue = s => { let n = 7; for (const c of s) n = (n * 31 + c.charCodeAt()) % 3600; return n / 10; };
+
+// ---------- network ----------
+async function getJSON(url, signal) {
+  for (let again = true; ; again = false) {
+    const late = AbortSignal.timeout(12000), r = await fetch(url, { signal: signal ? AbortSignal.any([signal, late]) : late });
+    if (r.ok) return r.json();
+    const busy = r.status === 429 || r.status === 503, secs = +r.headers.get('retry-after') || 3;
+    if (!busy || !again || secs > 10) throw Object.assign(new Error(r.status), { status: r.status, busy });
+    await new Promise(ok => setTimeout(ok, secs * 1000)); // free services: wait as long as they ask, once
+  }
+}
+const advice = e => e.busy ? 'It’s busy right now. Wait half a minute, then try again.' : 'Check your connection, then try again.';
+// Deezer allows web pages in only through a script tag.
+const jsonp = url => new Promise((ok, no) => {
+  const cb = 'cb' + Date.now(), s = document.createElement('script');
+  window[cb] = ok;
+  s.onload = s.onerror = e => { s.remove(); delete window[cb]; no(e); };
+  s.src = `${url}&output=jsonp&callback=${cb}`;
+  document.head.append(s);
+});
+
+// ---------- home ----------
+function say(text, retry) {
+  $('#msg').replaceChildren(text);
+  $('#msg').hidden = !text;
+  if (retry) $('#msg').append(Object.assign(document.createElement('button'), { className: 'btn', textContent: 'Try again', onclick: retry }));
+}
+
+function drawList() {
+  const songs = found || chart, byArtist = !found && store.sort === 'artist';
+  const groups = new Map();
+  songs.forEach((s, i) => { const k = byArtist ? s.who : i; groups.set(k, [...(groups.get(k) || []), s]); });
+  const order = [...groups.values()].map(g => ({ g, name: g.map(s => s.artist).sort((a, b) => a.length - b.length)[0] }));
+  const index = n => n.replace(/^the /i, '');
+  if (byArtist) order.sort((a, b) => index(a.name).localeCompare(index(b.name)));
+  $('#list').replaceChildren(...order.map(({ g, name }, i) => {
+    const box = document.createElement('section'), h = document.createElement('h3'), ul = document.createElement('ul');
+    box.className = 'who';
+    box.style.setProperty('--a', hue(name));
+    h.textContent = found || byArtist ? name : `${i + 1}. ${name}`;
+    for (const s of g) {
+      const b = document.createElement('button'), li = document.createElement('li');
+      b.className = 'song';
+      b.append(s.title);
+      if (store.best[s.key]) b.append(Object.assign(document.createElement('small'), { textContent: `best ${store.best[s.key]}` }));
+      b.onclick = () => { picked = s; location.hash = '/' + [s.artist, s.title].map(encodeURIComponent).join('/'); };
+      li.append(b); ul.append(li);
+    }
+    box.append(h, ul);
+    return box;
+  }));
+  $('#sort').hidden = !!found;
+  for (const b of $('#sort').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.by === store.sort);
+  const top = Math.max(0, ...Object.values(store.best));
+  $('#best').textContent = top ? `Your best: ${top} words a minute` : '';
+}
+let picked = null;
+
+// Chart songs found on 29 Dec 2026 to have no English-letter lyrics. Later ones are hidden after the first try.
+const SKIP = new Set('rmyoujeen/wildflower rm/wildflower agustd/daechwita bts/springday cortis/redred vpeakboy/snowflower agustd/people agustdryuichisakamotowoosung/snooze castlevaniasoundteam/farawaydays cortis/tnt jungkook/stayalive rmkimsawol/forgtful jaejin/running agustd/polarnight v/snowflower agustd/skit agustd/140503atdawn'.split(' '));
+const unique = songs => { const seen = new Set(); return songs.filter(s => s && !seen.has(s.key) && seen.add(s.key)); };
+
+async function loadChart() {
+  say('Loading this week’s songs…');
+  try {
+    const { payload } = await getJSON('https://api.listenbrainz.org/1/stats/sitewide/recordings?range=week&count=500');
+    const per = {}; // two songs each, or one fan base fills the whole chart
+    chart = unique(payload.recordings.map(r => makeSong(r.artist_name, r.track_name, r.artist_mbids?.[0])))
+      .filter(s => !SKIP.has(s.key) && !store.none[s.key] && (per[s.who] = (per[s.who] || 0) + 1) <= 2).slice(0, 60);
+    if (!found) { say(''); drawList(); }
+  } catch { if (!found) say('This week’s songs didn’t load. Search still works, or try again.', loadChart); }
+}
+
+let ctl, wait;
+async function search(text) {
+  ctl?.abort();
+  clearTimeout(wait);
+  if (text.length < 2) { found = null; $('#head').textContent = 'Most played this week'; say(''); return chart.length ? drawList() : loadChart(); }
+  ctl = new AbortController();
+  const { signal } = ctl;
+  $('#head').textContent = `Results for “${text}”`;
+  say('Searching…');
+  try {
+    const rows = await getJSON(`${LRC}/search?q=${encodeURIComponent(text)}`, signal);
+    found = unique(rows.map(r => { const lines = toLines(r.plainLyrics), s = lines && makeSong(r.artistName, r.trackName); return s && { ...s, lines }; }));
+    say(found.length ? '' : `No English-letter lyrics found for “${text}”. Check the spelling, or try just the song name.`);
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    found = [];
+    say('The lyrics library didn’t answer. ' + advice(e), () => search(text));
+  }
+  drawList();
+}
+$('#q').oninput = () => { clearTimeout(wait); wait = setTimeout(() => search($('#q').value.trim()), 500); };
+$('#find').onsubmit = e => { e.preventDefault(); search($('#q').value.trim()); };
+$('#sort').onclick = e => { if (e.target.dataset.by) { store.sort = e.target.dataset.by; save(); drawList(); } };
+$('#home').onkeydown = e => {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (!step) return;
+  const all = [$('#q'), ...document.querySelectorAll('.song')], next = all[all.indexOf(document.activeElement) + step];
+  if (next) { e.preventDefault(); next.focus(); }
+};
+
+// ---------- song ----------
+async function fetchLines(s) {
+  const q = new URLSearchParams({ artist_name: s.credit, track_name: s.full });
+  const first = await getJSON(`${LRC}/get?${q}`).catch(e => { if (e.status !== 404) throw e; });
+  const lines = toLines(first?.plainLyrics);
+  if (lines) return lines;
+  const rows = await getJSON(`${LRC}/search?${new URLSearchParams({ artist_name: s.artist, track_name: s.title })}`);
+  return rows.map(r => toLines(r.plainLyrics)).find(Boolean);
+}
+
+async function openSong(s) {
+  const run = ++asked;
+  audio.pause();
+  S = null;
+  document.documentElement.style.setProperty('--h', hue(s.artist));
+  document.title = `${s.title}, ${s.artist} | Typealong`;
+  $('#home').hidden = true; $('#stage').hidden = false; $('#clip').hidden = true;
+  $('#name h2').textContent = s.title; $('#name p').textContent = s.artist;
+  $('#full').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${s.artist} ${s.title}`);
+  note('Finding the lyrics…');
+  try { s.lines ||= await fetchLines(s); }
+  catch (e) { if (run === asked) note('The lyrics didn’t load.', advice(e), '', ['Try again', () => openSong(s)], ['Pick another song', goHome]); return; }
+  if (run !== asked) return;
+  if (!s.lines) { // don't offer a dead end twice
+    store.none[s.key] = 1; save();
+    chart = chart.filter(c => c.key !== s.key);
+    return note('No English-letter lyrics for this song.', 'The library either doesn’t have it yet or only has it in another script.', '', ['Pick another song', goHome]);
+  }
+  start(s);
+  findClip(s, run);
+}
+
+async function findClip(s, run) {
+  const fits = (artist, title) => { const [a, b, t, u] = [artist, s.artist, title, s.title].map(x => squash(plain(x))); return (a.includes(b) || b.includes(a)) && (t.includes(u) || u.includes(t)); };
+  const term = new URLSearchParams({ term: `${s.artist} ${s.title}`, media: 'music', entity: 'song', limit: 10 });
+  const sources = [
+    async () => (await getJSON('https://itunes.apple.com/search?' + term)).results.find(r => r.previewUrl && fits(r.artistName, r.trackName))?.previewUrl,
+    async () => (await jsonp('https://api.deezer.com/search?limit=10&q=' + encodeURIComponent(`${s.artist} ${s.title}`))).data.find(r => r.preview && fits(r.artist.name, r.title))?.preview,
+  ];
+  for (const source of sources) {
+    const url = await source().catch(() => null);
+    if (run !== asked) return;
+    if (!url) continue;
+    const plays = await new Promise(ok => { audio.onloadedmetadata = () => ok(true); audio.onerror = () => ok(false); audio.src = url; });
+    if (run !== asked) return;
+    if (plays) { $('#clip').hidden = false; if (store.clip) audio.play().catch(() => {}); return; }
+  }
+}
+audio.onplay = audio.onpause = () => $('#clip').textContent = audio.paused ? 'Play clip' : 'Pause clip';
+$('#clip').onclick = () => { store.clip = audio.paused; save(); audio.paused ? audio.play().catch(() => {}) : audio.pause(); $('#type').focus(); };
+
+// A big sentence in place of the lyrics: loading, errors and results.
+function note(title, a = '', b = '', ...buttons) {
+  const [p1, p2] = $('#note').querySelectorAll('p');
+  $('#note h2').textContent = title; p1.textContent = a; p2.textContent = b;
+  $('#note div').replaceChildren(...buttons.map(([textContent, onclick], i) => Object.assign(document.createElement('button'), { className: i ? 'btn' : 'btn main', textContent, onclick })));
+  $('#note').hidden = false; $('#view').hidden = $('#stats').hidden = true;
+  if (buttons.length) $('#note h2').focus(); // not a button: a habitual Enter or space would press it
+}
+
+// ---------- typing ----------
+function start(song) {
+  S = { song, lines: song.lines, i: -1, v: '', good: 0, keys: 0, hits: 0, ms: 0, last: 0, miss: {} };
+  $('#lines').replaceChildren($('#caret'), ...S.lines.map(l => Object.assign(document.createElement('p'), { textContent: l })));
+  $('#note').hidden = true; $('#view').hidden = $('#stats').hidden = false;
+  nextLine();
+  $('#type').focus();
+}
+
+function nextLine() {
+  const rows = $('#lines').querySelectorAll('p');
+  rows[S.i]?.classList.remove('now');
+  if (++S.i === S.lines.length) return finish();
+  const p = rows[S.i], text = S.lines[S.i];
+  p.className = 'now';
+  // Words stay whole when a line wraps; each letter gets its own element to colour.
+  p.replaceChildren(...text.split(/( )/).map(w => {
+    const span = document.createElement(w === ' ' ? 'i' : 'span');
+    span.style.fontStyle = 'normal';
+    span.append(...[...w].map(c => Object.assign(document.createElement('b'), { textContent: c })));
+    return span;
+  }));
+  S.cells = p.querySelectorAll('b');
+  S.v = $('#type').value = '';
+  $('#type').setAttribute('aria-label', 'Type this line: ' + text);
+  paint();
+}
+
+const right = () => [...S.v].filter((c, k) => c === S.lines[S.i]?.[k]).length;
+const speed = good => S.ms ? Math.round(good / 5 / (S.ms / 60000)) : 0;
+const accuracy = () => S.keys ? Math.round(100 * S.hits / S.keys) : 100;
+
+function paint() {
+  const text = S.lines[S.i], row = S.cells[0].closest('p');
+  S.cells.forEach((b, k) => b.className = k >= S.v.length ? '' : S.v[k] === text[k] ? 'hit' : 'miss');
+  const at = S.cells[Math.min(S.v.length, text.length - 1)], x = at.offsetLeft + (S.v.length >= text.length ? at.offsetWidth : 0);
+  $('#caret').style.height = at.offsetHeight * .72 + 'px';
+  $('#caret').style.transform = `translate(${x - 2}px,${at.offsetTop + at.offsetHeight * .14}px)`;
+  $('#view').classList.toggle('idle', !S.keys);
+  $('#lines').style.transform = `translateY(${-row.offsetTop}px)`;
+  $('#wpm').textContent = S.good + S.v.length < 10 ? 0 : speed(S.good + right());
+  $('#acc').textContent = accuracy();
+  $('#pos').textContent = `Line ${S.i + 1} of ${S.lines.length}`;
+  $('#prog i').style.transform = `scaleX(${S.i / S.lines.length})`;
+}
+
+function commit() { paint(); S.good += right(); nextLine(); }
+
+$('#type').oninput = () => {
+  if (!S) return;
+  const text = S.lines[S.i];
+  // trimStart: many people press space after a line, which lands at the start of the next one
+  const v = $('#type').value.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\u00a0/g, ' ').trimStart();
+  if (v.length > S.v.length) {
+    const now = performance.now();
+    if (S.last) S.ms += Math.min(now - S.last, 2000); // the clock stops while you pause to listen
+    S.last = now;
+    for (let k = S.v.length; k < Math.min(v.length, text.length); k++) {
+      S.keys++;
+      if (v[k] === text[k]) S.hits++; else S.miss[text[k]] = (S.miss[text[k]] || 0) + 1;
+    }
+  }
+  S.v = v;
+  if (v.length > text.length || (v.length === text.length && v.at(-1) === text.at(-1))) commit(); else paint();
+};
+$('#type').onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault(); if (S?.v.length >= S?.lines[S.i].length) commit(); };
+
+const keyName = c => ({ ' ': 'space', "'": 'apostrophe', ',': 'comma', '.': 'full stop', '-': 'hyphen', '"': 'quote mark', '?': 'question mark', '!': 'exclamation mark' })[c] || c;
+
+function finish() {
+  if (!S) return goHome();
+  if (S.i < S.lines.length) S.good += right();
+  if (!S.keys) return goHome();
+  const { song, good, miss } = S, wpm = speed(good), old = store.best[song.key], done = Math.min(S.i, S.lines.length), secs = Math.round(S.ms / 1000);
+  const enough = good >= 50; // a few lucky words shouldn't set a record
+  if (enough && wpm > (old || 0)) { store.best[song.key] = wpm; save(); }
+  const worst = Object.entries(miss).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([c, n]) => `${keyName(c)} (${n})`).join(', ');
+  const time = secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${secs % 60} s`;
+  note(`${wpm} words a minute, ${accuracy()}% right.`,
+    `You finished ${done} of ${S.lines.length} lines in ${time} of typing.` + (!old || !enough ? '' : wpm > old ? ` That beats your best here, ${old}.` : ` Your best here is ${old}.`),
+    worst ? `Keys you missed most: ${worst}.` : 'No missed keys.',
+    ['Type it again', () => { start(song); if (store.clip && !$('#clip').hidden) audio.play().catch(() => {}); }], ['Pick another song', goHome]);
+  audio.pause();
+  S = null;
+}
+$('#end').onclick = finish;
+$('#back').onclick = () => goHome();
+
+document.addEventListener('keydown', e => {
+  if ($('#stage').hidden) return;
+  if (e.key === 'Escape') return finish();
+  if (S && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) $('#type').focus();
+});
+addEventListener('resize', () => S && paint());
+document.fonts?.ready.then(() => S && paint());
+
+// ---------- address bar: every song has its own link, and Back works ----------
+function goHome() { if (location.hash.length > 1) location.hash = ''; else route(); }
+function route() {
+  const [, artist, title] = location.hash.slice(1).split('/').map(decodeURIComponent);
+  if (artist && title) return openSong(picked?.artist === artist && picked.title === title ? picked : makeSong(artist, title) || { artist, title, credit: artist, full: title, key: artist + title });
+  asked++; S = null; audio.pause();
+  document.title = 'Typealong';
+  document.documentElement.style.removeProperty('--h');
+  $('#stage').hidden = true; $('#home').hidden = false;
+  if (chart.length || found) drawList(); else loadChart();
+  if (matchMedia('(pointer:fine)').matches) $('#q').focus({ preventScroll: true });
+}
+addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>
